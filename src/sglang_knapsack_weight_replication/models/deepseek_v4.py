@@ -62,13 +62,22 @@ def unsupported_reasons() -> list[str]:
     return [name for name, bad in checks.items() if bad]
 
 
-def _check_layout(*args, **kwargs):
-    reasons = unsupported_reasons()
-    if reasons:
-        raise NotImplementedError(
-            f"{FLAG} is not supported with: {', '.join(reasons)}. "
-            "Unset it, or serve with plain tensor parallelism."
+def _check_layout(base: str):
+    def check(*args, **kwargs):
+        reasons = unsupported_reasons()
+        if reasons:
+            raise NotImplementedError(
+                f"{FLAG} is not supported with: {', '.join(reasons)}. "
+                "Unset it, or serve with plain tensor parallelism."
+            )
+        # Here, not in apply(): SGLang sets up logging after loading plugins.
+        logger.info(
+            "%s: every decoder attention whole on each TP rank (SGLang base %s)",
+            FLAG,
+            base,
         )
+
+    return check
 
 
 def _refuse(err: HookPointMissing):
@@ -90,7 +99,7 @@ def apply() -> None:
         HookRegistry.register(MODEL, _refuse(err), HookType.BEFORE)
         raise
     _transplant.apply_manifest(manifest, FLAG)
-    HookRegistry.register(MODEL, _check_layout, HookType.BEFORE)
+    HookRegistry.register(MODEL, _check_layout(manifest.BASE), HookType.BEFORE)
     if _envs.get("SGLANG_KNAPSACK_SORT_TOPK"):
         HookRegistry.register(
             sorted_topk.TARGET, sorted_topk.around_attention_forward, HookType.AROUND
@@ -99,4 +108,3 @@ def apply() -> None:
         HookRegistry.register(
             rank_check.TARGET, rank_check.after_attention_forward, HookType.AFTER
         )
-    logger.info("%s: patched for SGLang base %s", FLAG, manifest.BASE)

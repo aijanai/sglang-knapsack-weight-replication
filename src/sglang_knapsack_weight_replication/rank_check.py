@@ -16,8 +16,8 @@ checked_weights: set[int] = set()
 
 
 def _differs(group, name: str, layer_id: int, value, mode=None) -> bool:
-    """Compare `value` across the ranks of `group`; log the first and every 100th
-    difference per (layer, name, forward mode)."""
+    """Compare `value` across the ranks of `group`; log the first ten and every
+    100th difference per (layer, name, forward mode)."""
     import torch
 
     flat = value.detach().float()
@@ -31,7 +31,7 @@ def _differs(group, name: str, layer_id: int, value, mode=None) -> bool:
     diff = (full - full[:1]).abs().nan_to_num(float("inf")).max().item()
     key = (layer_id, name, str(mode))
     count = mismatches[key] = mismatches.get(key, 0) + 1
-    if count == 1 or count % 100 == 0:
+    if count <= 10 or count % 100 == 0:
         logger.warning(
             "knapsack rank check: layer %d %s differs across TP ranks (%s, %d rows, "
             "%d times; max abs difference %.3g, max abs %.3g, non-finite %d)",

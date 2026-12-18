@@ -182,3 +182,38 @@ def test_boundary_owes_no_sum_after_a_replicated_attention(replicated):
     hidden = torch.zeros(2, HIDDEN)
     transport = boundary.AttentionTransport(layer, hidden, None, None, rows[variant])
     assert transport.prepare_output(hidden) is hidden
+
+
+def test_mismatched_sglang_is_refused_at_model_construction(monkeypatch):
+    """SGLang swallows plugin exceptions, so the refusal also lands on the model
+    constructor."""
+    from sglang.srt.plugins.hook_registry import HookRegistry, HookType
+
+    bad = SimpleNamespace(
+        BASE="0" * 10,
+        ENTRIES=[
+            {
+                "module": "sglang.srt.models.deepseek_v4",
+                "symbols": {"MqaAttentionBase.__init__": "0" * 16},
+            }
+        ],
+    )
+    registered = []
+    monkeypatch.setattr(patch_dsv4, "MANIFESTS", (bad,))
+    monkeypatch.setattr(HookRegistry, "register", lambda *a, **k: registered.append(a))
+    with pytest.raises(HookPointMissing, match="MqaAttentionBase.__init__"):
+        patch_dsv4.apply()
+    ((target, hook, kind),) = registered
+    assert target == patch_dsv4.MODEL and kind is HookType.BEFORE
+    with pytest.raises(HookPointMissing):
+        hook()
+
+
+def test_unsupported_layout_is_refused(monkeypatch):
+    monkeypatch.setattr(
+        patch_dsv4, "unsupported_reasons", lambda: ["two-batch overlap"]
+    )
+    with pytest.raises(NotImplementedError, match="two-batch overlap"):
+        patch_dsv4._check_layout("base")()
+    monkeypatch.setattr(patch_dsv4, "unsupported_reasons", lambda: [])
+    patch_dsv4._check_layout("base")()
