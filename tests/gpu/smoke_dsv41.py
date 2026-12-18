@@ -120,7 +120,12 @@ def serve(args, replicate: bool, log: Path) -> list[dict]:
         proc = subprocess.Popen(cmd, env=env, stdout=f, stderr=subprocess.STDOUT)
     try:
         wait_ready(args.port, proc, args.timeout)
-        return [generate(args.port, p, args.max_new_tokens) for p in PROMPTS]
+        ready_at = log.stat().st_size
+        outs = [generate(args.port, p, args.max_new_tokens) for p in PROMPTS]
+        # The startup warmup decodes over an uninitialized KV cache: skip it.
+        served = log.read_bytes()[ready_at:].decode(errors="replace")
+        assert "differs across TP ranks" not in served, "replicated ranks diverged"
+        return outs
     finally:
         proc.send_signal(signal.SIGINT)
         try:
@@ -152,10 +157,9 @@ def main() -> None:
             continue
         runs[name] = serve(args, replicate, args.out / f"server-{name}.log")
         (args.out / f"{name}.json").write_text(json.dumps(runs[name], indent=1))
-    log = (args.out / "server-replicated.log").read_text(errors="replace")
     if "replicated" in runs:
+        log = (args.out / "server-replicated.log").read_text(errors="replace")
         assert "SGLANG_KNAPSACK_DSV41_ATTN: every decoder" in log, "no patch ran"
-        assert "differs across TP ranks" not in log, "replicated ranks diverged"
     if len(runs) == 2 and not args.tiny:
         same = sum(
             a["tokens"] == b["tokens"]

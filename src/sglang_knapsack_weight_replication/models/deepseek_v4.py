@@ -43,7 +43,7 @@ def unsupported_reasons() -> list[str]:
         # Its Triton FlashMLA and sparse decode autotune per rank (see README).
         "SM120 (Triton attention kernels autotune per rank)": cuda
         and get_platform().is_sm120,
-        "attention data parallelism (--enable-dp-attention)": (
+        "attention data parallelism (--attn-dp-size, 0.5.x: --enable-dp-attention)": (
             parallel.attn_dp_size > 1
         ),
         "attention context parallelism": parallel.attn_cp_size > 1,
