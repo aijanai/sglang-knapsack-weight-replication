@@ -1,0 +1,50 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sglang-knapsack-weight-replication"
+dynamic = ["version"]
+description = "TP block replication for SGLang: keep chosen blocks whole on every TP rank to skip their all-reduce on slow links"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.10"
+authors = [{ name = "Alberto Massidda" }]
+keywords = ["sglang", "tensor-parallelism", "inference", "llm", "plugin"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = []  # torch and sglang come from the serving environment
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[project.urls]
+Homepage = "https://github.com/aijanai/sglang-knapsack-weight-replication"
+Issues = "https://github.com/aijanai/sglang-knapsack-weight-replication/issues"
+"vLLM plugin" = "https://github.com/aijanai/vllm-knapsack-weight-replication"
+
+[project.entry-points."sglang.srt.plugins"]
+knapsack_weight_replication = "sglang_knapsack_weight_replication.plugin:register"
+
+[tool.setuptools.dynamic]
+version = { attr = "sglang_knapsack_weight_replication.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 88
+# Edited SGLang files and generated manifests (SGLang formatting, sync_pr.py output).
+extend-exclude = ["src/sglang_knapsack_weight_replication/upstream"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

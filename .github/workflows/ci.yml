@@ -1,0 +1,24 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  lint-test-package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install ruff build twine pytest
+      - run: ruff check src tests tools
+      - run: ruff format --check src tests tools
+      # Tests that need SGLang (and a GPU for some) skip here; they run in the
+      # SGLang image (README, Tests). Here: the SGLang-free tests and the wheel.
+      - run: pip install -e . && pytest -q
+      - run: python -m build
+      - run: twine check --strict dist/*
+      - run: python tools/check_dist.py dist/*.whl
