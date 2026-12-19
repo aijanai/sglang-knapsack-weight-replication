@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Sort each row's sparse attention indices before FlashMLA reads them.
+"""SGLANG_KNAPSACK_SORT_TOPK (off; superseded by the canonical top-k, kept to
+compare): sort each row's sparse attention indices before FlashMLA reads them.
 
 The indexer top-k emits its indices in atomic arrival order, which differs between
 ranks, and the attention accumulates in index order: replicated ranks would differ

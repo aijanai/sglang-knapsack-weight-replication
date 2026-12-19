@@ -33,3 +33,12 @@ def test_switch_values(monkeypatch):
     for value, on in (("1", True), ("true", True), ("0", False), ("", False)):
         monkeypatch.setenv("SGLANG_KNAPSACK_DSV41_ATTN", value)
         assert _envs.get("SGLANG_KNAPSACK_DSV41_ATTN") is on
+
+
+def test_canonical_topk_on_and_sort_off_by_default(monkeypatch):
+    monkeypatch.delenv("SGLANG_KNAPSACK_CANONICAL_TOPK", raising=False)
+    monkeypatch.delenv("SGLANG_KNAPSACK_SORT_TOPK", raising=False)
+    assert _envs.get("SGLANG_KNAPSACK_CANONICAL_TOPK") is True
+    assert _envs.get("SGLANG_KNAPSACK_SORT_TOPK") is False
+    monkeypatch.setenv("SGLANG_KNAPSACK_CANONICAL_TOPK", "0")
+    assert _envs.get("SGLANG_KNAPSACK_CANONICAL_TOPK") is False

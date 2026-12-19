@@ -214,6 +214,20 @@ def test_unsupported_layout_is_refused(monkeypatch):
         patch_dsv4, "unsupported_reasons", lambda: ["two-batch overlap"]
     )
     with pytest.raises(NotImplementedError, match="two-batch overlap"):
-        patch_dsv4._check_layout("base")()
+        patch_dsv4._check_layout("base", False)()
     monkeypatch.setattr(patch_dsv4, "unsupported_reasons", lambda: [])
-    patch_dsv4._check_layout("base")()
+    patch_dsv4._check_layout("base", False)()
+
+
+def test_canonical_topk_turned_on_at_tp2_only(monkeypatch):
+    import sglang.srt.runtime_context as runtime_context
+
+    from sglang_knapsack_weight_replication import topk_patch
+
+    monkeypatch.setattr(patch_dsv4, "unsupported_reasons", lambda: [])
+    monkeypatch.setattr(topk_patch, "enabled", False)
+    for tp, canonical, on in ((2, True, True), (1, True, False), (2, False, False)):
+        layout = SimpleNamespace(tp_size=tp)
+        monkeypatch.setattr(runtime_context, "get_parallel", lambda: layout)
+        patch_dsv4._check_layout("base", canonical)()
+        assert topk_patch.enabled is on

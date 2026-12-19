@@ -15,6 +15,7 @@ from sglang_knapsack_weight_replication import (
     _transplant,
     rank_check,
     sorted_topk,
+    topk_patch,
 )
 from sglang_knapsack_weight_replication._patching import HookPointMissing
 from sglang_knapsack_weight_replication.upstream.dsv41 import manifest as v1_0_0
@@ -62,7 +63,7 @@ def unsupported_reasons() -> list[str]:
     return [name for name, bad in checks.items() if bad]
 
 
-def _check_layout(base: str):
+def _check_layout(base: str, canonical: bool):
     def check(*args, **kwargs):
         reasons = unsupported_reasons()
         if reasons:
@@ -70,11 +71,16 @@ def _check_layout(base: str):
                 f"{FLAG} is not supported with: {', '.join(reasons)}. "
                 "Unset it, or serve with plain tensor parallelism."
             )
+        from sglang.srt.runtime_context import get_parallel
+
+        # The canonical top-k costs something, so only where ranks must agree.
+        topk_patch.enabled = canonical and get_parallel().tp_size > 1
         # Here, not in apply(): SGLang sets up logging after loading plugins.
         logger.info(
-            "%s: every decoder attention whole on each TP rank (SGLang base %s)",
+            "%s: every decoder attention whole on each TP rank (SGLang base %s)%s",
             FLAG,
             base,
+            "; canonical indexer top-k" if topk_patch.enabled else "",
         )
 
     return check
@@ -99,7 +105,12 @@ def apply() -> None:
         HookRegistry.register(MODEL, _refuse(err), HookType.BEFORE)
         raise
     _transplant.apply_manifest(manifest, FLAG)
-    HookRegistry.register(MODEL, _check_layout(manifest.BASE), HookType.BEFORE)
+    canonical = _envs.get("SGLANG_KNAPSACK_CANONICAL_TOPK")
+    HookRegistry.register(
+        MODEL, _check_layout(manifest.BASE, canonical), HookType.BEFORE
+    )
+    if canonical:
+        topk_patch.install()
     if _envs.get("SGLANG_KNAPSACK_SORT_TOPK"):
         HookRegistry.register(
             sorted_topk.TARGET, sorted_topk.around_attention_forward, HookType.AROUND
