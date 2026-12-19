@@ -242,9 +242,20 @@ def probe(runs: int = 200):
     torch.manual_seed(0)
     busy = torch.cuda.Stream()
     a = torch.randn(2048, 2048, device=dev)
-    for rows, width in ((6, 1024), (6, 2048), (96, 2048), (6, 16384)):
+    # (rows, row length, buffer width): wide buffers as CUDA graphs size them for
+    # a 1M context, where DeepSelect switches to its cluster kernel.
+    cases = (
+        (6, 1024, 1024),
+        (6, 2048, 2048),
+        (96, 2048, 2048),
+        (6, 16384, 16384),
+        (6, 1024, 524288),
+        (96, 4096, 524288),
+        (6, 131072, 131072),
+    )
+    for rows, n, width in cases:
         x = torch.randn(rows, width, device=dev).bfloat16()
-        lens = torch.full((rows,), width, device=dev, dtype=torch.int32)
+        lens = torch.full((rows,), n, device=dev, dtype=torch.int32)
         ident = torch.arange(width, device=dev, dtype=torch.int32)[None]
         ident = ident.repeat(rows, 1)
         plan = plan_topk_v2(lens)
@@ -266,7 +277,7 @@ def probe(runs: int = 200):
             ),
             "canonical": lambda o: canonical_topk_(x, lens, o),
         }
-        if width <= 16384:
+        if width <= 16384:  # its limit
             kernels["bf16_small"] = lambda o: topk_transform_bf16_small(
                 x, lens, ident, o, 1
             )
@@ -286,7 +297,7 @@ def probe(runs: int = 200):
                 not torch.equal(o.sort(1).values, first.sort(1).values) for o in outs
             )
             print(
-                f"rows={rows:<3d} width={width:<6d} {name:20s} "
+                f"rows={rows:<3d} n={n:<6d} width={width:<6d} {name:20s} "
                 f"order differs {order}/{runs - 1}, set differs {sets}/{runs}"
             )
 
